@@ -62,3 +62,21 @@ Limitations:
 - I could not read spec delta text, so I could not map requirements to items.
 - The worktree HEAD already contains the implementation. I judged the blast radius against base code and the diff, not against a pre-implementation plan.
 - I did not run the tests.
+
+## 2026-12-14 blast-radius java-release-central-validated-gh-actions — PASS (after revision `eab0696`)
+
+Verdict: PASS
+Source of truth: /Users/ivanasabi/orca/workspaces/inditex-tech-workspace/aidev/work/release-sync-timeout-fix/worktrees/cac-inditextech-java/openspec/changes/java-release-central-validated/specs/maven-central-publish-action/spec.md
+Base: 4c47065e5626df9750b03c429c6e88df48067df7
+Requirements: not checked (blast-radius scope)
+Blast radius: 23 listed, 0 found missing, 0 misclassified
+Risk tier: not declared
+Findings:
+- [low] traceability: The root README.md maven-central entry (lines 12-15) describes the action and links to TESTING.md. It is not listed in blast-radius.md. The change adds an input and an output, but the entry's wording stays true, so this is not a blocking gap. Source: README.md:12-15. Plan/Code: blast-radius.md. Fix: optionally add a `preserved` item for the root README entry, or record that no edit is needed.
+Questions for the user: none
+Limitations:
+- The check ran against the worktree head, which already holds the implementation, and against the base-SHA action. I did not run the tests.
+- I did not check external callers in archetype-java or the internal-ops pins. I relied on the plan's listed line numbers and pins (B13a, B14).
+- The judge-log.md, verification.md and design.md files exist in the plan directory. I did not use them.
+
+Orchestrator note: the [low] finding needs no edit; the root README entry stays true.
