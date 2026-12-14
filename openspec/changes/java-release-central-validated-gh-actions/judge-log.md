@@ -80,3 +80,34 @@ Limitations:
 - The judge-log.md, verification.md and design.md files exist in the plan directory. I did not use them.
 
 Orchestrator note: the [low] finding needs no edit; the root README entry stays true.
+
+## 2026-12-14 change java-release-central-validated-gh-actions — PASS
+
+Verdict: PASS
+Mode: change java-release-central-validated-gh-actions
+Diff: 4c47065e5626df9750b03c429c6e88df48067df7..88026435705f040ac5f80461086f5734be3b0469
+Requirements: 9 checked, 9 covered, 0 missing, 0 contradicted
+
+The 9 requirements are tasks 1.1, 2.1, 3.1 and 4.1, plus the 4 spec scenarios of "Caller-selected wait state". The two scenarios of "Staged coordinates are exposed" bring the count to 9 with the requirement-level rules. Task 4.2 is manual and not judged.
+
+Findings: none
+
+Gates:
+- `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`: pass. 195 tests, OK, exit 0, run once at head 8802643.
+- `verify.yml` `run:` steps: the "Compile and test runtime validators" step is covered by the unittest run above. I did not run `py_compile` separately. Other steps were not run locally: the `action-validator` download, the composite preflight jobs and the workflow's other `run:` steps.
+- `action-validator`, `actionlint`, `zizmor` and the composite preflights: not run locally. CI check-runs on ac933d4 all concluded success (11 checks: CodeQL, actionlint, security audit, syntax, 3 composite preflights, catalog contracts, Analyze x2, Signed-Off-By). Commits after ac933d4 touch only planning files (judge-log.md and evidence/verification.md).
+- `openspec-runtime.py ... validate java-release-central-validated-gh-actions --strict`: pass, exit 0. It reports `skip_specs`, so zero deltas are accepted.
+- Task 1.1 evidence: I downloaded the plugin 0.11.0 sources jar. `DeploymentPublishedWatcherImpl.java` returns on `VALIDATED` when `waitUntilRequest` is `VALIDATED` (lines 83-85), as `verification.md` claims. `Constants.java:11` sets `DEFAULT_STAGING_DIR_NAME = "central-staging"`, which matches the staging path.
+- `.github/action-release.json` is `v1.2.3`.
+- The diff touches only `maven-central`, `tests`, `.github` and the local change directory. `design.md` has no change in the diff other than the planning files.
+
+Mutation: none
+Holdout: none
+
+Limitations:
+- `judge-log.md` has no final per-task `PASS` for tasks 1.1, 2.1 and 3.1. It logs them as "judge pending", so this change-mode review covers them. Task 4.1 is unticked, and 4.2 is manual and open.
+- I did not run the layout of a real `mvn deploy` staging tree. I checked the staging path and the wait-state behavior against the plugin source only, and `write_coordinates.py` against its fixture tests.
+- The unit tests for the `mvn` arguments use a fake `mvn`. No live Maven Central canary ran, because that is task 4.2.
+- The earlier full-suite flake (`$HOME is not defined`, once `failures=6`) did not recur in my one run.
+- I did not run the red-on-base check for `test_passes_one_effective_wait_until_to_maven`. I relied on the evidence record that it fails on 61b4428.
+- The `rg`-based claims of the blast radius about external callers (archetype-java, internal-ops) were not re-verified.

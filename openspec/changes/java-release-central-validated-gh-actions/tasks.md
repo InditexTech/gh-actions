@@ -28,5 +28,5 @@
 
 ## 4. Release metadata and gate
 
-- [ ] 4.1 Set `.github/action-release.json` `version` to `v1.2.3`. Done when the release-metadata tests in `tests/` pass and every `run:` step of `.github/workflows/verify.yml` passes locally, or the steps that cannot run locally are named in `evidence/verification.md`. `actionlint` and `zizmor` must pass on `maven-central/action.yml`.
+- [x] 4.1 Set `.github/action-release.json` `version` to `v1.2.3`. Done when the release-metadata tests in `tests/` pass and every `run:` step of `.github/workflows/verify.yml` passes locally, or the steps that cannot run locally are named in `evidence/verification.md`. `actionlint` and `zizmor` must pass on `maven-central/action.yml`.
 - [ ] 4.2 [manual] Maintainers publish `v1.2.3` through `.github/workflows/release.yml`, and the protected Maven canary passes for that exact SHA. Done when the release run and the canary run URLs for the SHA are recorded in `evidence/verification.md`.
