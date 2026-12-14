@@ -182,6 +182,55 @@ class MavenCentralContractTests(unittest.TestCase):
         self.assertIn("-Drelease.note=two words", arguments)
         self.assertIn(r"-Dpath=C:\tool", arguments)
 
+    def test_passes_one_effective_wait_until_to_maven(self) -> None:
+        publish_section = self.action_content.split(
+            "    - name: Publish to Maven Central\n", 1
+        )[1]
+        publish_section = publish_section.split("\n    - name: List staged coordinates", 1)[0]
+        run_block = publish_section.split("      run: |\n", 1)[1]
+        script = "\n".join(
+            line[8:] for line in run_block.splitlines() if line.startswith("        ")
+        )
+        cases = (
+            ("true", "validated", "-DwaitUntil=validated"),
+            ("true", "", "-DwaitUntil=published"),
+            ("false", "", "-DwaitUntil=validated"),
+            ("true", "published", "-DwaitUntil=published"),
+        )
+        for auto_publish, wait_until, expected in cases:
+            with self.subTest(auto_publish=auto_publish, wait_until=wait_until):
+                with tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    captured = root / "mvn-arguments"
+                    maven = root / "mvn"
+                    maven.write_text(
+                        f"#!/bin/bash\nprintf '%s\\n' \"$@\" > {captured}\n",
+                        encoding="utf-8",
+                    )
+                    maven.chmod(0o755)
+                    result = subprocess.run(
+                        ["/bin/bash", "-e", "-c", script],
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                        env={
+                            "AUTO_PUBLISH": auto_publish,
+                            "WAIT_UNTIL": wait_until,
+                            "CI_GPG_SECRET_KEY_PASSWORD": "secret",
+                            "EXTRA_MAVEN_ARGUMENTS": "",
+                            "MAVEN_CENTRAL_SETTINGS": "/tmp/settings.xml",
+                            "PACKAGES": "",
+                            "PATH": f"{root}:{Path('/usr/bin')}:{Path('/bin')}",
+                            "RUNNER_TEMP": str(root),
+                        },
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    arguments = captured.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(
+                    [argument for argument in arguments if argument.startswith("-DwaitUntil=")],
+                    [expected],
+                )
+
     def test_publishes_validator_resolved_module_paths(self) -> None:
         publish_section = self.action_content.split(
             "    - name: Publish to Maven Central\n", 1

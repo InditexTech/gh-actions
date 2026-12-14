@@ -129,9 +129,9 @@ runs:
           -s "$MAVEN_CENTRAL_SETTINGS"
         )
         if [[ -n "${WAIT_UNTIL:-}" ]]; then
-          # Caller-selected wait state (validated by the boundary step); the
-          # later -D wins over the default computed above.
-          args+=("-DwaitUntil=$WAIT_UNTIL")
+          # Caller-selected wait state, already validated by the boundary step:
+          # replace the default so Maven receives a single -DwaitUntil.
+          args=("${args[@]/#-DwaitUntil=*/-DwaitUntil=$WAIT_UNTIL}")
         fi
         selected=""
         if [[ -s "$RUNNER_TEMP/maven-central-resolved-packages.txt" ]]; then
