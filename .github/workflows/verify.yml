@@ -51,6 +51,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile \
             maven-central/scripts/inject_publish_pom.py \
             maven-central/scripts/validate_publish.py \
+            maven-central/scripts/write_coordinates.py \
             npm/scripts/validate_npm_publish.py \
             pypi/scripts/validate_distributions.py \
             release-version/scripts/release_version.py

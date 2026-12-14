@@ -47,7 +47,7 @@ jobs:
 
 ## Public contract
 
-The action has no outputs and accepts exactly these inputs:
+The action accepts exactly these inputs:
 
 | Input | Required | Default | Contract |
 | --- | --- | --- | --- |
@@ -56,7 +56,15 @@ The action has no outputs and accepts exactly these inputs:
 | `packages` | No | — | Comma-separated released module artifactIds (resolved by each module pom's own `<artifactId>`, not its directory name) for an independent monorepo release. Empty publishes the whole reactor. |
 | `strategy` | No | `maven-central-gpg` | Only `maven-central-gpg` is implemented; `oidc` is a reserved seam and is rejected until it ships. |
 | `auto-publish` | No | `true` | Exact boolean. `true` releases automatically and waits until the Portal reports the bundle published; `false` stops at a validated deployment. |
+| `wait-until` | No | — | `published` or `validated`. Empty keeps the default: `published` with `auto-publish: 'true'`, `validated` with `'false'`. `validated` with `auto-publish: 'true'` returns once the Portal reports the deployment validated or later; the deployment still publishes automatically. `published` requires `auto-publish: 'true'`. |
 | `extra-maven-arguments` | No | — | Newline-delimited Maven arguments appended literally to the governed deploy command. |
+
+The action exposes one output:
+
+- `coordinates-file`: path of a file under `RUNNER_TEMP` with one
+  `groupId:artifactId:version` line, sorted, for every module in the uploaded
+  bundle (read from `target/central-staging/`; an aggregator that was not
+  uploaded is not listed). The step fails if no module is staged.
 
 Credentials are **not** action inputs. The caller sets them on the publish
 job's environment from organization secrets, and the action reads them from the
@@ -82,6 +90,7 @@ Validation is mandatory and fails before any signing or publication when:
   than `maven-central-gpg`;
 - `project-type` is not exactly `single` or `monorepo`;
 - `auto-publish` is not exactly `true` or `false`;
+- `wait-until` is set to anything other than `published` or `validated`, or is `published` with `auto-publish: 'false'`;
 - `working-directory` escapes the workspace, is absolute, or contains a symbolic
   path component, or the reactor has no `pom.xml`;
 - `packages` is supplied for a `single` project, or names anything other than a

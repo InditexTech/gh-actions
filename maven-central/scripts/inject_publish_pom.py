@@ -120,7 +120,7 @@ def _set_child_text(
 
 
 def _normalize_existing_central_publishing(
-    plugins: ElementTree.Element, namespace: str, *, auto_publish: str
+    plugins: ElementTree.Element, namespace: str, *, auto_publish: str, wait_until: str
 ) -> bool:
     changed = False
     for plugin in plugins.findall(_qualify(namespace, "plugin")):
@@ -141,13 +141,13 @@ def _normalize_existing_central_publishing(
             configuration,
             namespace,
             "waitUntil",
-            "published" if auto_publish == "true" else "validated",
+            wait_until,
         )
     return changed
 
 
 def _append_central_publishing(
-    plugins: ElementTree.Element, namespace: str, *, auto_publish: str
+    plugins: ElementTree.Element, namespace: str, *, auto_publish: str, wait_until: str
 ) -> None:
     plugin = ElementTree.SubElement(plugins, _qualify(namespace, "plugin"))
     _set(plugin, namespace, "groupId", CENTRAL_PUBLISHING_GROUP_ID)
@@ -157,15 +157,8 @@ def _append_central_publishing(
     configuration = ElementTree.SubElement(plugin, _qualify(namespace, "configuration"))
     _set(configuration, namespace, "publishingServerId", PUBLISHING_SERVER_ID)
     _set(configuration, namespace, "autoPublish", auto_publish)
-    # Wait for the terminal state the caller asked for: a full publish when
-    # auto-publishing, otherwise stop once the bundle is validated and awaits a
-    # manual release.
-    _set(
-        configuration,
-        namespace,
-        "waitUntil",
-        "published" if auto_publish == "true" else "validated",
-    )
+    # Wait for the state the caller asked for (see resolve_wait_until).
+    _set(configuration, namespace, "waitUntil", wait_until)
 
 
 def _append_gpg(plugins: ElementTree.Element, namespace: str) -> None:
@@ -199,7 +192,15 @@ def _reject_doctype(text: str, pom_path: Path) -> None:
         fail(f"reactor pom.xml must not declare a DOCTYPE or entities: {pom_path}")
 
 
-def inject_into_pom(pom_path: Path, *, auto_publish: str) -> bool:
+def resolve_wait_until(auto_publish: str, wait_until: str) -> str:
+    """Empty keeps the pre-wait-until behavior: published when auto-publishing."""
+    if wait_until:
+        return wait_until
+    return "published" if auto_publish == "true" else "validated"
+
+
+def inject_into_pom(pom_path: Path, *, auto_publish: str, wait_until: str = "") -> bool:
+    wait_until = resolve_wait_until(auto_publish, wait_until)
     try:
         source = pom_path.read_text(encoding="utf-8")
     except OSError as error:
@@ -221,13 +222,16 @@ def inject_into_pom(pom_path: Path, *, auto_publish: str) -> bool:
 
     changed = False
     if CENTRAL_PUBLISHING_ARTIFACT_ID not in present:
-        _append_central_publishing(plugins, namespace, auto_publish=auto_publish)
+        _append_central_publishing(
+            plugins, namespace, auto_publish=auto_publish, wait_until=wait_until
+        )
         changed = True
     else:
         changed = _normalize_existing_central_publishing(
             plugins,
             namespace,
             auto_publish=auto_publish,
+            wait_until=wait_until,
         )
     if GPG_ARTIFACT_ID not in present:
         _append_gpg(plugins, namespace)
@@ -254,6 +258,7 @@ def main(argv: list[str]) -> None:
     parser.add_argument("--pom", required=True, type=Path)
     parser.add_argument("--settings", required=True, type=Path)
     parser.add_argument("--auto-publish", default="true")
+    parser.add_argument("--wait-until", default="")
     try:
         arguments = parser.parse_args(argv[1:])
     except SystemExit:
@@ -261,10 +266,16 @@ def main(argv: list[str]) -> None:
 
     if arguments.auto_publish not in BOOLEAN_INPUTS:
         fail("auto-publish must be exactly 'true' or 'false'")
+    if arguments.wait_until not in {"", "published", "validated"}:
+        fail("wait-until must be 'published' or 'validated'")
+    if arguments.wait_until == "published" and arguments.auto_publish != "true":
+        fail("wait-until 'published' requires auto-publish 'true'")
     if not arguments.pom.is_file():
         fail(f"reactor pom.xml does not exist: {arguments.pom}")
 
-    changed = inject_into_pom(arguments.pom, auto_publish=arguments.auto_publish)
+    changed = inject_into_pom(
+        arguments.pom, auto_publish=arguments.auto_publish, wait_until=arguments.wait_until
+    )
     write_settings(arguments.settings)
     action = "injected governed publish plugins into" if changed else "left already-injected"
     print(f"{action} {arguments.pom}; wrote publish settings to {arguments.settings}")

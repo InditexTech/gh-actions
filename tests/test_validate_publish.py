@@ -62,6 +62,7 @@ class PublishBoundaryTests(unittest.TestCase):
         strategy: str = "maven-central-gpg",
         packages: str = "",
         auto_publish: str = "true",
+        wait_until: str = "",
         credentials: dict[str, str] | None = None,
         include_workspace: bool = True,
         output: Path | None = None,
@@ -87,6 +88,8 @@ class PublishBoundaryTests(unittest.TestCase):
             packages,
             "--auto-publish",
             auto_publish,
+            "--wait-until",
+            wait_until,
         ]
         if output is not None:
             arguments.extend(["--output", str(output)])
@@ -197,6 +200,41 @@ class PublishBoundaryTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 1)
         self.assertIn("auto-publish must be exactly 'true' or 'false'", result.stderr)
+
+    def test_wait_until_published_with_manual_release_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            _seed_module(workspace / "code")
+            result = self.run_validator(
+                workspace, auto_publish="false", wait_until="published"
+            )
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("requires auto-publish 'true'", result.stderr)
+
+    def test_unknown_wait_until_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            _seed_module(workspace / "code")
+            result = self.run_validator(workspace, wait_until="uploaded")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("wait-until must be 'published' or 'validated'", result.stderr)
+
+    def test_valid_wait_until_values_are_accepted(self) -> None:
+        for auto_publish, wait_until in (
+            ("true", "validated"),
+            ("true", "published"),
+            ("false", "validated"),
+        ):
+            with self.subTest(auto_publish=auto_publish, wait_until=wait_until):
+                with tempfile.TemporaryDirectory() as temporary:
+                    workspace = Path(temporary)
+                    _seed_module(workspace / "code")
+                    result = self.run_validator(
+                        workspace, auto_publish=auto_publish, wait_until=wait_until
+                    )
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_missing_pom_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

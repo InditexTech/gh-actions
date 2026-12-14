@@ -94,6 +94,7 @@ class InjectPublishPomTests(unittest.TestCase):
         settings: Path,
         *,
         auto_publish: str = "true",
+        wait_until: str = "",
     ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [
@@ -105,6 +106,8 @@ class InjectPublishPomTests(unittest.TestCase):
                 str(settings),
                 "--auto-publish",
                 auto_publish,
+                "--wait-until",
+                wait_until,
             ],
             check=False,
             capture_output=True,
@@ -157,6 +160,53 @@ class InjectPublishPomTests(unittest.TestCase):
 
         self.assertEqual(_text(central, "configuration/autoPublish"), "false")
         self.assertEqual(_text(central, "configuration/waitUntil"), "validated")
+
+    def _injected_wait_until(self, pom_text: str, **options: str) -> tuple[str | None, str | None]:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pom = root / "pom.xml"
+            pom.write_text(pom_text, encoding="utf-8")
+            result = self.run_injector(pom, root / "settings.xml", **options)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            central = _find_plugin(pom.read_text(encoding="utf-8"), "central-publishing-maven-plugin")
+        return (
+            _text(central, "configuration/autoPublish"),
+            _text(central, "configuration/waitUntil"),
+        )
+
+    def test_wait_until_validated_keeps_auto_publish(self) -> None:
+        self.assertEqual(
+            self._injected_wait_until(NAMESPACED_POM, wait_until="validated"),
+            ("true", "validated"),
+        )
+
+    def test_wait_until_overrides_an_existing_plugin_configuration(self) -> None:
+        self.assertEqual(
+            self._injected_wait_until(LEGACY_CENTRAL_POM, wait_until="validated"),
+            ("true", "validated"),
+        )
+
+    def test_default_wait_until_is_derived_from_auto_publish(self) -> None:
+        self.assertEqual(
+            self._injected_wait_until(NAMESPACED_POM), ("true", "published")
+        )
+        self.assertEqual(
+            self._injected_wait_until(NAMESPACED_POM, auto_publish="false"),
+            ("false", "validated"),
+        )
+
+    def test_invalid_wait_until_combinations_are_rejected(self) -> None:
+        for options in (
+            {"wait_until": "uploaded"},
+            {"wait_until": "published", "auto_publish": "false"},
+        ):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                pom = root / "pom.xml"
+                pom.write_text(NAMESPACED_POM, encoding="utf-8")
+                result = self.run_injector(pom, root / "settings.xml", **options)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(pom.read_text(encoding="utf-8"), NAMESPACED_POM)
 
     def test_normalizes_existing_central_publishing_plugin(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

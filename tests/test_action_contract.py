@@ -113,6 +113,7 @@ class PublishActionContractTests(unittest.TestCase):
             [
                 ROOT / "maven-central" / "scripts" / "inject_publish_pom.py",
                 ROOT / "maven-central" / "scripts" / "validate_publish.py",
+                ROOT / "maven-central" / "scripts" / "write_coordinates.py",
             ],
         )
         self.assertEqual(

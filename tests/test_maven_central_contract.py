@@ -16,12 +16,14 @@ ACTION = ROOT / "maven-central" / "action.yml"
 ACTION_README = ROOT / "maven-central" / "README.md"
 VALIDATE_SCRIPT = ROOT / "maven-central" / "scripts" / "validate_publish.py"
 INJECT_SCRIPT = ROOT / "maven-central" / "scripts" / "inject_publish_pom.py"
+COORDINATES_SCRIPT = ROOT / "maven-central" / "scripts" / "write_coordinates.py"
 EXPECTED_INPUTS = {
     "working-directory": {"required": "true"},
     "project-type": {"required": "true"},
     "packages": {"required": "false", "default": ""},
     "strategy": {"required": "false", "default": "maven-central-gpg"},
     "auto-publish": {"required": "false", "default": "true"},
+    "wait-until": {"required": "false", "default": ""},
     "extra-maven-arguments": {"required": "false", "default": ""},
 }
 # The governed publish mechanism is pinned inside the action (gh-actions owns
@@ -39,7 +41,7 @@ REQUIRED_CREDENTIAL_ENV = (
 
 
 def _input_contract(content: str) -> dict[str, dict[str, str]]:
-    inputs = content.split("inputs:\n", 1)[1].split("\nruns:\n", 1)[0]
+    inputs = content.split("inputs:\n", 1)[1].split("\noutputs:\n", 1)[0]
     contract: dict[str, dict[str, str]] = {}
     current: str | None = None
     for line in inputs.splitlines():
@@ -79,8 +81,11 @@ class MavenCentralContractTests(unittest.TestCase):
             re.findall(r"^\| `([a-z0-9-]+)` \|", self.action_readme_content, re.M)
         )
         self.assertEqual(documented, set(EXPECTED_INPUTS))
-        self.assertNotIn("\noutputs:", self.action_content)
-        self.assertIn("The action has no outputs", self.action_readme_content)
+        self.assertIn(
+            "outputs:\n  coordinates-file:", self.action_content
+        )
+        self.assertIn("- `coordinates-file`:", self.action_readme_content)
+        self.assertIn('--wait-until "$WAIT_UNTIL"', self.action_content)
 
     def test_action_takes_no_credential_inputs(self) -> None:
         contract = _input_contract(self.action_content)
@@ -142,6 +147,7 @@ class MavenCentralContractTests(unittest.TestCase):
         publish_section = self.action_content.split(
             "    - name: Publish to Maven Central\n", 1
         )[1]
+        publish_section = publish_section.split("\n    - name: List staged coordinates", 1)[0]
         run_block = publish_section.split("      run: |\n", 1)[1]
         script = "\n".join(
             line[8:] for line in run_block.splitlines() if line.startswith("        ")
@@ -180,6 +186,7 @@ class MavenCentralContractTests(unittest.TestCase):
         publish_section = self.action_content.split(
             "    - name: Publish to Maven Central\n", 1
         )[1]
+        publish_section = publish_section.split("\n    - name: List staged coordinates", 1)[0]
         run_block = publish_section.split("      run: |\n", 1)[1]
         script = "\n".join(
             line[8:] for line in run_block.splitlines() if line.startswith("        ")
@@ -224,6 +231,7 @@ class MavenCentralContractTests(unittest.TestCase):
         publish_section = self.action_content.split(
             "    - name: Publish to Maven Central\n", 1
         )[1]
+        publish_section = publish_section.split("\n    - name: List staged coordinates", 1)[0]
         run_block = publish_section.split("      run: |\n", 1)[1]
         script = "\n".join(
             line[8:] for line in run_block.splitlines() if line.startswith("        ")
@@ -278,7 +286,7 @@ class MavenCentralContractTests(unittest.TestCase):
                 for path in (ROOT / "maven-central" / "scripts").glob("*")
                 if path.is_file()
             ),
-            [INJECT_SCRIPT, VALIDATE_SCRIPT],
+            [INJECT_SCRIPT, VALIDATE_SCRIPT, COORDINATES_SCRIPT],
         )
 
 
