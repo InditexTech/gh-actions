@@ -311,6 +311,19 @@ class MavenCentralContractTests(unittest.TestCase):
             "resolved packages file is missing after validation", result.stderr
         )
 
+    def test_lists_coordinates_only_after_a_successful_publish(self) -> None:
+        # The coordinates step must follow the publish step with no `if:`,
+        # so the Actions default success() skips it after a failed upload.
+        publish = self.action_content.index("    - name: Publish to Maven Central\n")
+        coordinates_section = self.action_content.split(
+            "    - name: List staged coordinates\n", 1
+        )[1]
+        coordinates = self.action_content.index("    - name: List staged coordinates\n")
+        step = coordinates_section.split("\n    - name: ", 1)[0]
+        self.assertLess(publish, coordinates)
+        self.assertNotIn("\n      if:", step)
+        self.assertIn("${{ steps.coordinates.outputs.coordinates-file }}", self.action_content)
+
     def test_signing_passphrase_stays_in_the_process_environment(self) -> None:
         self.assertIn(
             'export MAVEN_GPG_PASSPHRASE="$CI_GPG_SECRET_KEY_PASSWORD"',
