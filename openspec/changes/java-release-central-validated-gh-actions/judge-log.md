@@ -36,3 +36,29 @@ Limitations:
 - I did not run any tests. The `specs/` directory of the local change is absent, so the shared contract deltas were the only requirements source.
 
 Skipped: I did not check the plugin behavior claims of task 1.1 or the content of `write_coordinates.py`. Risk: the B6 reclassification and the missing `-DwaitUntil` test sit on the path that fixes the release timeout.
+
+## 2026-12-14 blast-radius java-release-central-validated-gh-actions — FAIL (after revision `cb03336`)
+
+Verdict: FAIL
+Source of truth: spec deltas at `/Users/ivanasabi/orca/workspaces/inditex-tech-workspace/aidev/work/release-sync-timeout-fix/worktrees/gh-actions-java/openspec/changes/java-release-central-validated-gh-actions/specs/` plus the shared contract
+Base: 4c47065e5626df9750b03c429c6e88df48067df7
+Requirements: not checked (blast-radius scope)
+Blast radius: 15 listed (B1–B15), 0 found missing, 1 misclassified
+Risk tier: not declared
+Findings:
+- [high] misclassified_item: B13 is marked `preserved`, but its own proof says "The new coordinates step (B7) then runs for every caller". `maven-central/action.yml:158-170` adds that step and it exits non-zero when `target/central-staging` is missing or has no `.pom`. Every caller that bumps its pin to v1.2.3 gets a new failure mode. That includes the snapshot template, which uses `auto-publish: 'false'` and has never been checked for staging under `target/central-staging`. Callers using `extra-maven-arguments` are also affected. B13's proof also concedes the snapshot layout is unconfirmed. The proposal rejected Option A for "silently changes the contract for non-governed callers", and the same reasoning applies here. Source: `proposal.md` (Option A rejection) and `blast-radius.md:34`. Plan/Code: `blast-radius.md:34`, `maven-central/action.yml:158-170`. Fix: Split B13. Keep "no pin or code change in this repo" as `preserved`. Add a `changed` caller item, kind `contract`, for "the coordinates step now fails the action for any caller whose deploy leaves no staged `.pom`". Cover it with a TDD test and proof, or an explicit decision that the failure is intended for governed callers only. Alternatively, record an unapproved-decision question for the spec owner.
+- [low] traceability: the shared-contract command printed only the proposal. It showed no spec delta text, and `specs/` does not exist in this local change directory. The blast-radius items cite no spec requirement ids. Source: `openspec-runtime.py ... show ... --deltas-only` output. Plan/Code: `blast-radius.md`. Fix: Cite the delta requirement ids in the Test column, or confirm the deltas have no requirements beyond the proposal.
+
+Checked and found sound:
+- All base line references are valid: `tests/test_inject_publish_pom.py:131,159,176` and `tests/test_maven_central_contract.py:126`.
+- Every file the diff touches appears in B1–B15.
+- B12 (the other actions) is correctly preserved: no files outside `maven-central`, tests and metadata change.
+- B15 is sound: validation order keeps the credentials check first.
+- B14 is correct: the internal-ops pin baseline is owned by the internal-ops local change.
+- Every item has a test and proof planned.
+
+Questions for the user: none
+Limitations:
+- I could not read spec delta text, so I could not map requirements to items.
+- The worktree HEAD already contains the implementation. I judged the blast radius against base code and the diff, not against a pre-implementation plan.
+- I did not run the tests.
