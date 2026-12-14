@@ -35,13 +35,13 @@ State described: the head after `212e155` (unit commit `61b4428`, the review-mod
 | B7 | `tests/test_write_coordinates.py` passes (4 tests); `test_lists_coordinates_only_after_a_successful_publish` passes: the step follows the publish step with no `if:` |
 | B8 | `test_public_input_contract_is_exact_and_documented` checks the `coordinates-file` output in `action.yml` and `README.md` |
 | B13b | `test_empty_or_missing_staging_fails_without_output` passes: the script exits non-zero and writes no file when staging is empty or missing |
-| B15 | CI job "Local Maven Central composite preflight" on `61b4428`: pass. Rerun on the pushed head pending |
+| B15 | CI job "Local Maven Central composite preflight": success on `61b4428` and on `ac933d4` (https://github.com/InditexTech/gh-actions/actions/runs/49281630486/job/151625666132) |
 
 ## 4.1 Release metadata and gate (not ticked)
 
 `.github/action-release.json` is set to `v1.2.3`; the unittest suite (including release-policy tests) passes and `py_compile` of the three maven-central scripts passes (`write_coordinates.py` added to the `verify.yml` compile list).
 Not run locally (tools and network not available in this checkout): `action-validator` (downloaded binary), `actionlint`, `zizmor`, and the `local-action*` composite preflight jobs.
-CI on pull request #58 at `61b4428`: every check passed (actionlint, GitHub Actions syntax, GitHub Actions security audit, Local action catalog contracts, Local composite preflight, Local npm composite preflight, Local Maven Central composite preflight, Analyze (actions), Analyze (python), CodeQL, Check Signed-Off-By). Task 4.1 stays open until the same checks pass on the pushed head that includes `a5df0e1`.
+CI on pull request #58 at `61b4428`: every check passed (actionlint, GitHub Actions syntax, GitHub Actions security audit, Local action catalog contracts, Local composite preflight, Local npm composite preflight, Local Maven Central composite preflight, Analyze (actions), Analyze (python), CodeQL, Check Signed-Off-By). CI on pull request #58 at `ac933d4` (the pushed head with the review-mode fixes): the same 11 checks concluded `success` (verify run https://github.com/InditexTech/gh-actions/actions/runs/49281630486, CodeQL run https://github.com/InditexTech/gh-actions/actions/runs/49281624598, sign-off run https://github.com/InditexTech/gh-actions/actions/runs/49281626451). Commits after `ac933d4` touch only `judge-log.md` and this record.
 
 ## 4.2 [manual]
 
