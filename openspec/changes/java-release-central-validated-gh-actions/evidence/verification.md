@@ -16,12 +16,30 @@ Source: `org.sonatype.central:central-publishing-maven-plugin` 0.11.0 (the value
 
 ## 2.1 and 3.1
 
-`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`: 193 tests, all passing after updating `tests/test_action_contract.py` (script catalog) and `tests/test_maven_central_contract.py` (new input and output, publish-step slice). New tests: `test_inject_publish_pom.py` (validated with `'true'`, default `'true'` stays `published`, default `'false'` is `validated`, existing plugin overridden, invalid combinations rejected), `test_validate_publish.py` (published with `'false'`, unknown value, valid combinations), `test_write_coordinates.py` (single module, nested reactor with parent chain, aggregator without pom, empty or missing staging). The assertions at the former `test_inject_publish_pom.py:131,159,176` and `test_maven_central_contract.py:126` pass unchanged. The action keeps the default `-DwaitUntil` block untouched and appends `-DwaitUntil=$WAIT_UNTIL` only when the input is set; the injected POM configuration is what the plugin reads.
+State described: `a5df0e1` (unit commit `61b4428` plus the review-mode fix).
+
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests`: 194 tests, `OK`, exit 0 (99 s).
+
+- Unit tests: `test_inject_publish_pom.py` (validated with `'true'`, default `'true'` stays `published`, default `'false'` is `validated`, existing plugin overridden, invalid combinations rejected), `test_validate_publish.py` (published with `'false'`, unknown value, valid combinations), `test_write_coordinates.py` (single module, nested reactor with parent chain, aggregator without pom, empty or missing staging).
+- Review-mode fix (`a5df0e1`): the unit appended `-DwaitUntil=$WAIT_UNTIL` after the default `-DwaitUntil=$wait_until`, so `mvn` received two values. New test `test_maven_central_contract.py::test_passes_one_effective_wait_until_to_maven` runs the publish-step script with a fake `mvn` and asserts exactly one `-DwaitUntil`. On `61b4428` it fails (`['-DwaitUntil=published', '-DwaitUntil=validated'] != ['-DwaitUntil=validated']`); on `a5df0e1` it passes. The publish step now replaces the default element when `wait-until` is set.
+- An earlier full run on `61b4428` failed twice with `error loading config: $HOME is not defined` in two publish-step script tests; the same tests passed alone and the full suite passed on both `61b4428` and the base in the next runs. Recorded as an environment flake, not reproduced.
+
+## Blast radius
+
+| Item | Proof on `a5df0e1` |
+| --- | --- |
+| B1 | `test_public_input_contract_is_exact_and_documented` passes; `EXPECTED_INPUTS` adds only `wait-until` |
+| B2 | `test_validate_publish.py` and `test_inject_publish_pom.py` wait-until tests pass; `test_passes_one_effective_wait_until_to_maven` passes |
+| B6a | `test_appends_extra_maven_arguments_literally`, `test_publishes_validator_resolved_module_paths`, `test_publish_fails_closed_without_resolved_packages_file` pass |
+| B6b | `test_passes_one_effective_wait_until_to_maven` passes (red on `61b4428`) |
+| B8 | `test_public_input_contract_is_exact_and_documented` checks the `coordinates-file` output in `action.yml` and `README.md` |
+| B15 | CI job "Local Maven Central composite preflight" on `61b4428`: pass. Rerun on the pushed head pending |
 
 ## 4.1 Release metadata and gate (not ticked)
 
 `.github/action-release.json` is set to `v1.2.3`; the unittest suite (including release-policy tests) passes and `py_compile` of the three maven-central scripts passes (`write_coordinates.py` added to the `verify.yml` compile list).
-Not run locally (tools and network not available in this checkout): `action-validator` (downloaded binary), `actionlint`, `zizmor`, and the three `local-action*` composite preflight jobs. CI `verify.yml` runs them on the pull request; task 4.1 stays open until they are green.
+Not run locally (tools and network not available in this checkout): `action-validator` (downloaded binary), `actionlint`, `zizmor`, and the `local-action*` composite preflight jobs.
+CI on pull request #58 at `61b4428`: every check passed (actionlint, GitHub Actions syntax, GitHub Actions security audit, Local action catalog contracts, Local composite preflight, Local npm composite preflight, Local Maven Central composite preflight, Analyze (actions), Analyze (python), CodeQL, Check Signed-Off-By). Task 4.1 stays open until the same checks pass on the pushed head that includes `a5df0e1`.
 
 ## 4.2 [manual]
 
