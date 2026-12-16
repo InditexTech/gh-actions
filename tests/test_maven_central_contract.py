@@ -16,12 +16,14 @@ ACTION = ROOT / "maven-central" / "action.yml"
 ACTION_README = ROOT / "maven-central" / "README.md"
 VALIDATE_SCRIPT = ROOT / "maven-central" / "scripts" / "validate_publish.py"
 INJECT_SCRIPT = ROOT / "maven-central" / "scripts" / "inject_publish_pom.py"
+COORDINATES_SCRIPT = ROOT / "maven-central" / "scripts" / "write_coordinates.py"
 EXPECTED_INPUTS = {
     "working-directory": {"required": "true"},
     "project-type": {"required": "true"},
     "packages": {"required": "false", "default": ""},
     "strategy": {"required": "false", "default": "maven-central-gpg"},
     "auto-publish": {"required": "false", "default": "true"},
+    "wait-until": {"required": "false", "default": ""},
     "extra-maven-arguments": {"required": "false", "default": ""},
 }
 # The governed publish mechanism is pinned inside the action (gh-actions owns
@@ -39,7 +41,7 @@ REQUIRED_CREDENTIAL_ENV = (
 
 
 def _input_contract(content: str) -> dict[str, dict[str, str]]:
-    inputs = content.split("inputs:\n", 1)[1].split("\nruns:\n", 1)[0]
+    inputs = content.split("inputs:\n", 1)[1].split("\noutputs:\n", 1)[0]
     contract: dict[str, dict[str, str]] = {}
     current: str | None = None
     for line in inputs.splitlines():
@@ -79,8 +81,11 @@ class MavenCentralContractTests(unittest.TestCase):
             re.findall(r"^\| `([a-z0-9-]+)` \|", self.action_readme_content, re.M)
         )
         self.assertEqual(documented, set(EXPECTED_INPUTS))
-        self.assertNotIn("\noutputs:", self.action_content)
-        self.assertIn("The action has no outputs", self.action_readme_content)
+        self.assertIn(
+            "outputs:\n  coordinates-file:", self.action_content
+        )
+        self.assertIn("- `coordinates-file`:", self.action_readme_content)
+        self.assertIn('--wait-until "$WAIT_UNTIL"', self.action_content)
 
     def test_action_takes_no_credential_inputs(self) -> None:
         contract = _input_contract(self.action_content)
@@ -142,6 +147,7 @@ class MavenCentralContractTests(unittest.TestCase):
         publish_section = self.action_content.split(
             "    - name: Publish to Maven Central\n", 1
         )[1]
+        publish_section = publish_section.split("\n    - name: List staged coordinates", 1)[0]
         run_block = publish_section.split("      run: |\n", 1)[1]
         script = "\n".join(
             line[8:] for line in run_block.splitlines() if line.startswith("        ")
@@ -176,10 +182,60 @@ class MavenCentralContractTests(unittest.TestCase):
         self.assertIn("-Drelease.note=two words", arguments)
         self.assertIn(r"-Dpath=C:\tool", arguments)
 
+    def test_passes_one_effective_wait_until_to_maven(self) -> None:
+        publish_section = self.action_content.split(
+            "    - name: Publish to Maven Central\n", 1
+        )[1]
+        publish_section = publish_section.split("\n    - name: List staged coordinates", 1)[0]
+        run_block = publish_section.split("      run: |\n", 1)[1]
+        script = "\n".join(
+            line[8:] for line in run_block.splitlines() if line.startswith("        ")
+        )
+        cases = (
+            ("true", "validated", "-DwaitUntil=validated"),
+            ("true", "", "-DwaitUntil=published"),
+            ("false", "", "-DwaitUntil=validated"),
+            ("true", "published", "-DwaitUntil=published"),
+        )
+        for auto_publish, wait_until, expected in cases:
+            with self.subTest(auto_publish=auto_publish, wait_until=wait_until):
+                with tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    captured = root / "mvn-arguments"
+                    maven = root / "mvn"
+                    maven.write_text(
+                        f"#!/bin/bash\nprintf '%s\\n' \"$@\" > {captured}\n",
+                        encoding="utf-8",
+                    )
+                    maven.chmod(0o755)
+                    result = subprocess.run(
+                        ["/bin/bash", "-e", "-c", script],
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                        env={
+                            "AUTO_PUBLISH": auto_publish,
+                            "WAIT_UNTIL": wait_until,
+                            "CI_GPG_SECRET_KEY_PASSWORD": "secret",
+                            "EXTRA_MAVEN_ARGUMENTS": "",
+                            "MAVEN_CENTRAL_SETTINGS": "/tmp/settings.xml",
+                            "PACKAGES": "",
+                            "PATH": f"{root}:{Path('/usr/bin')}:{Path('/bin')}",
+                            "RUNNER_TEMP": str(root),
+                        },
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    arguments = captured.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(
+                    [argument for argument in arguments if argument.startswith("-DwaitUntil=")],
+                    [expected],
+                )
+
     def test_publishes_validator_resolved_module_paths(self) -> None:
         publish_section = self.action_content.split(
             "    - name: Publish to Maven Central\n", 1
         )[1]
+        publish_section = publish_section.split("\n    - name: List staged coordinates", 1)[0]
         run_block = publish_section.split("      run: |\n", 1)[1]
         script = "\n".join(
             line[8:] for line in run_block.splitlines() if line.startswith("        ")
@@ -224,6 +280,7 @@ class MavenCentralContractTests(unittest.TestCase):
         publish_section = self.action_content.split(
             "    - name: Publish to Maven Central\n", 1
         )[1]
+        publish_section = publish_section.split("\n    - name: List staged coordinates", 1)[0]
         run_block = publish_section.split("      run: |\n", 1)[1]
         script = "\n".join(
             line[8:] for line in run_block.splitlines() if line.startswith("        ")
@@ -254,6 +311,19 @@ class MavenCentralContractTests(unittest.TestCase):
             "resolved packages file is missing after validation", result.stderr
         )
 
+    def test_lists_coordinates_only_after_a_successful_publish(self) -> None:
+        # The coordinates step must follow the publish step with no `if:`,
+        # so the Actions default success() skips it after a failed upload.
+        publish = self.action_content.index("    - name: Publish to Maven Central\n")
+        coordinates_section = self.action_content.split(
+            "    - name: List staged coordinates\n", 1
+        )[1]
+        coordinates = self.action_content.index("    - name: List staged coordinates\n")
+        step = coordinates_section.split("\n    - name: ", 1)[0]
+        self.assertLess(publish, coordinates)
+        self.assertNotIn("\n      if:", step)
+        self.assertIn("${{ steps.coordinates.outputs.coordinates-file }}", self.action_content)
+
     def test_signing_passphrase_stays_in_the_process_environment(self) -> None:
         self.assertIn(
             'export MAVEN_GPG_PASSPHRASE="$CI_GPG_SECRET_KEY_PASSWORD"',
@@ -278,7 +348,7 @@ class MavenCentralContractTests(unittest.TestCase):
                 for path in (ROOT / "maven-central" / "scripts").glob("*")
                 if path.is_file()
             ),
-            [INJECT_SCRIPT, VALIDATE_SCRIPT],
+            [INJECT_SCRIPT, VALIDATE_SCRIPT, COORDINATES_SCRIPT],
         )
 
 

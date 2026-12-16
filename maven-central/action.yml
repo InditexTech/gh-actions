@@ -33,12 +33,27 @@ inputs:
       reports the bundle published; 'false' stops at a validated deployment.
     required: false
     default: 'true'
+  wait-until:
+    description: >-
+      State to wait for before the step succeeds, either 'published' or
+      'validated'. Empty keeps the default: 'published' with auto-publish
+      'true', 'validated' with 'false'. 'validated' with auto-publish 'true'
+      returns once the Portal accepts the deployment, which still publishes
+      automatically. 'published' requires auto-publish 'true'.
+    required: false
+    default: ''
   extra-maven-arguments:
     description: >-
       Newline-delimited Maven arguments appended literally to the governed
       deploy command.
     required: false
     default: ''
+outputs:
+  coordinates-file:
+    description: >-
+      Path of a file listing one groupId:artifactId:version line for every
+      module in the uploaded bundle.
+    value: ${{ steps.coordinates.outputs.coordinates-file }}
 runs:
   using: composite
   steps:
@@ -50,6 +65,7 @@ runs:
         STRATEGY: ${{ inputs.strategy }}
         PACKAGES: ${{ inputs.packages }}
         AUTO_PUBLISH: ${{ inputs.auto-publish }}
+        WAIT_UNTIL: ${{ inputs.wait-until }}
       run: >-
         python3 "$GITHUB_ACTION_PATH/scripts/validate_publish.py"
         --working-directory "$WORKING_DIRECTORY"
@@ -57,6 +73,7 @@ runs:
         --strategy "$STRATEGY"
         --packages "$PACKAGES"
         --auto-publish "$AUTO_PUBLISH"
+        --wait-until "$WAIT_UNTIL"
         --output "$RUNNER_TEMP/maven-central-resolved-packages.txt"
 
     - name: Import signing key
@@ -71,13 +88,15 @@ runs:
       env:
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
         AUTO_PUBLISH: ${{ inputs.auto-publish }}
+        WAIT_UNTIL: ${{ inputs.wait-until }}
       run: |
         set -euo pipefail
         settings="$RUNNER_TEMP/maven-central-settings.xml"
         python3 "$GITHUB_ACTION_PATH/scripts/inject_publish_pom.py" \
           --pom "$GITHUB_WORKSPACE/$WORKING_DIRECTORY/pom.xml" \
           --settings "$settings" \
-          --auto-publish "$AUTO_PUBLISH"
+          --auto-publish "$AUTO_PUBLISH" \
+          --wait-until "$WAIT_UNTIL"
         # Hand the settings path to the publish step via a step output rather
         # than GITHUB_ENV: the value never becomes an ambient env var for
         # unrelated steps (avoids the zizmor github-env code-execution sink).
@@ -90,6 +109,7 @@ runs:
         MAVEN_CENTRAL_SETTINGS: ${{ steps.publish_config.outputs.settings }}
         PACKAGES: ${{ inputs.packages }}
         AUTO_PUBLISH: ${{ inputs.auto-publish }}
+        WAIT_UNTIL: ${{ inputs.wait-until }}
         EXTRA_MAVEN_ARGUMENTS: ${{ inputs.extra-maven-arguments }}
       run: |
         set -euo pipefail
@@ -108,6 +128,11 @@ runs:
           "-DwaitUntil=$wait_until"
           -s "$MAVEN_CENTRAL_SETTINGS"
         )
+        if [[ -n "${WAIT_UNTIL:-}" ]]; then
+          # Caller-selected wait state, already validated by the boundary step:
+          # replace the default so Maven receives a single -DwaitUntil.
+          args=("${args[@]/#-DwaitUntil=*/-DwaitUntil=$WAIT_UNTIL}")
+        fi
         selected=""
         if [[ -s "$RUNNER_TEMP/maven-central-resolved-packages.txt" ]]; then
           # Independent release: publish only the released reactor modules, as
@@ -130,3 +155,16 @@ runs:
           fi
         done <<< "$EXTRA_MAVEN_ARGUMENTS"
         mvn "${args[@]}" deploy
+
+    - name: List staged coordinates
+      id: coordinates
+      shell: bash
+      env:
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        coordinates="$RUNNER_TEMP/maven-central-coordinates.txt"
+        python3 "$GITHUB_ACTION_PATH/scripts/write_coordinates.py" \
+          --staging-dir "$GITHUB_WORKSPACE/$WORKING_DIRECTORY/target/central-staging" \
+          --output "$coordinates"
+        echo "coordinates-file=$coordinates" >> "$GITHUB_OUTPUT"

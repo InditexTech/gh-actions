@@ -56,6 +56,7 @@ VALID_PROJECT_TYPES = frozenset({"single", "monorepo"})
 IMPLEMENTED_STRATEGY = "maven-central-gpg"
 RESERVED_STRATEGIES = frozenset({"oidc"})
 BOOLEAN_INPUTS = frozenset({"true", "false"})
+WAIT_UNTIL_VALUES = frozenset({"published", "validated"})
 PACKAGE_NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 RESOLVED_PATH_PATTERN = re.compile(r"[A-Za-z0-9._/-]+\Z")
 _MODULE_SEPARATOR = ","
@@ -83,6 +84,14 @@ def validate_credentials(environment: Mapping[str, str]) -> None:
 def validate_boolean(name: str, value: str) -> None:
     if value not in BOOLEAN_INPUTS:
         fail(f"{name} must be exactly 'true' or 'false'")
+
+
+def validate_wait_until(wait_until: str, auto_publish: str) -> None:
+    # Empty means "derive from auto-publish" and is always valid.
+    if wait_until and wait_until not in WAIT_UNTIL_VALUES:
+        fail("wait-until must be 'published' or 'validated' when set")
+    if wait_until == "published" and auto_publish != "true":
+        fail("wait-until 'published' requires auto-publish 'true'")
 
 
 def validate_strategy(strategy: str) -> None:
@@ -335,6 +344,7 @@ def validate(
     *,
     environment: Mapping[str, str],
     output_path: str | None = None,
+    wait_until: str = "",
 ) -> None:
     validate_credentials(environment)
     if project_type not in VALID_PROJECT_TYPES:
@@ -342,6 +352,7 @@ def validate(
         fail(f"project-type must be one of: {supported}")
     validate_strategy(strategy)
     validate_boolean("auto-publish", auto_publish)
+    validate_wait_until(wait_until, auto_publish)
     reactor = validate_reactor(working_directory, workspace)
     resolved = validate_packages(packages, reactor, workspace, project_type=project_type)
 
@@ -376,6 +387,7 @@ def main(argv: list[str]) -> None:
     parser.add_argument("--strategy", default=IMPLEMENTED_STRATEGY)
     parser.add_argument("--packages", default="")
     parser.add_argument("--auto-publish", default="true")
+    parser.add_argument("--wait-until", default="")
     parser.add_argument("--output", default="")
     arguments = parser.parse_args(argv[1:])
 
@@ -400,6 +412,7 @@ def main(argv: list[str]) -> None:
         workspace,
         environment=os.environ,
         output_path=arguments.output or None,
+        wait_until=arguments.wait_until,
     )
 
 
